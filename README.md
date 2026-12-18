@@ -19,14 +19,26 @@ The solver uses **entropy-based optimization** to find the word that will provid
 - **💡 Solution Validation**: Handles edge cases when only one solution remains
 - **🎨 Visual Feedback**: Visual feedback patterns with colored squares
 
+## Setup
+
+The repo is managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml` +
+`uv.lock`). **Run all Python through `uv run`**: it creates `.venv` and syncs
+numpy (and pytest, in the default `dev` group) on first use.
+
+```bash
+uv run wordle_solver.py            # any script
+uv run pytest                      # the test suite
+uv sync                            # optional: just build/refresh .venv
+```
+
 ## Usage
 
 ```bash
 # Normal mode
-python3 wordle_solver.py
+uv run wordle_solver.py
 
 # Hard mode
-python3 wordle_solver.py --hard
+uv run wordle_solver.py --hard
 ```
 
 ### Feedback Format
@@ -59,29 +71,53 @@ Example: GYXGY means first letter green, second yellow, third gray, etc.
 Shortcuts: 'solved' = puzzle solved, 'yes' = last guess was correct
 
 🚀 Suggested starting word: SLATE
-📊 Information gain: 5.858 bits
+📊 Information gain: 5.850 bits
 
 ==================================================
 Enter feedback (G/Y/X) or 'solved': xxyyx
 
 📊 Statistics:
-   • Possible solutions: 52
-   • Eliminated: 2307 (97.8%)
+   • Possible solutions: 53
+   • Eliminated: 2345 (97.8%)
 
 💡 Next suggested word: TAINT
-📊 Information gain: 4.307 bits
+📊 Information gain: 4.292 bits
 
 ==================================================
 Enter feedback (G/Y/X) or 'solved': xgggg
 
 📊 Statistics:
    • Possible solutions: 2
-   • Eliminated: 2357 (99.9%)
+   • Eliminated: 2396 (99.9%)
    • Solutions: FAINT, PAINT
 
 💡 Next suggested word: FAINT
 📊 Information gain: 1.000 bits
 ```
+
+## 🤖 Self-play (`self_play.py`)
+
+The solver plays itself against known solutions, using the exact policy the
+interactive solver suggests (same opener, same per-turn picks), and reports stats.
+
+```bash
+uv run self_play.py crane                    # watch one game
+uv run self_play.py -H jazzy nymph           # hard mode
+uv run self_play.py --all                    # every answer: mean/median/stdev/percentiles,
+                                              # distribution, hardest words, costliest buckets
+uv run self_play.py --all --both             # normal + hard, plus per-word hard-mode penalty
+uv run self_play.py --all -o crane,raise     # compare openers side by side
+uv run self_play.py --all -H --top-openers 10   # the analysis cache's top 10
+uv run self_play.py --sample 200 --seed 7    # random subset
+uv run self_play.py --all --csv games.csv --json summary.json
+uv run self_play.py --all --verify           # cross-check vs the exact expected-turns tree
+```
+
+A full `--all` run takes about a second, because decisions are memoized by
+game history. The policy is deterministic and every answer is equally likely,
+so the `--all` mean *is* the analyzer's expected-turns figure; `--verify`
+confirms it. `--max-turns` (default 6) sets the limit for the win rate. See
+`--help` for all options.
 
 ## Hard Mode
 
@@ -114,7 +150,7 @@ The solver and the analyzer share one core (`wordle_core.py`):
 3. **Exact metrics**: expected and worst turns to solve are computed exactly for
    every opening word, in normal and hard mode (no heuristics, no subsampling).
 
-Under this policy the expected solve length is ~3.46–3.54 guesses (normal) from
+Under this policy the expected solve length is ~3.47 guesses (normal) / ~3.55 (hard) from
 the best opening — typically 3–4 guesses as before. Word filtering also fixed a
 long-standing bug the old per-word filter had with repeated letters in guesses.
 
@@ -127,10 +163,12 @@ measures — the metric and the play agree by construction.
 
 ## Requirements
 
+- [uv](https://docs.astral.sh/uv/) (it fetches everything else)
 - Python 3.10+
 - numpy (the feedback matrix and per-turn searches are vectorized)
+- pytest (dev group, for `uv run pytest`)
 - `wordles.txt` file with 5-letter words (one per line, uppercase); the answer
-  pool. Run `python3 analyze_starting_words.py` to (re)build `starting_words.json`
+  pool. Run `uv run analyze_starting_words.py` to (re)build `starting_words.json`
   (~10 min on 20 cores; the solver falls back to a labeled default without it).
 - Terminal that supports ANSI color codes
 
@@ -150,45 +188,48 @@ Metrics:
 
 ### 📈 TOP 10 BY EXPECTED TURNS (Normal Mode)
 
-🥇 **SLATE**: 3.463 avg turns, worst 6
-🥈 **CRATE**: 3.471 avg turns, worst 6
-🥉 **SLANT**: 3.472 avg turns, worst 6
-4. **CRANE**: 3.472 avg turns, worst 6
-5. **LEAST**: 3.473 avg turns, worst 6
-6. **TRACE**: 3.473 avg turns, worst 6
-7. **STALE**: 3.480 avg turns, worst 6
-8. **STARE**: 3.483 avg turns, worst 6
-9. **SLICE**: 3.487 avg turns, worst 6
-10. **LANCE**: 3.487 avg turns, worst 6
+🥇 **SLATE**: 3.473 avg turns, worst 6
+🥈 **CRANE**: 3.477 avg turns, worst 6
+🥉 **SLANT**: 3.477 avg turns, worst 6
+4. **CRATE**: 3.478 avg turns, worst 6
+5. **LEAST**: 3.479 avg turns, worst 6
+6. **TRACE**: 3.482 avg turns, worst 6
+7. **STALE**: 3.486 avg turns, worst 6
+8. **PRATE**: 3.487 avg turns, worst 6
+9. **STARE**: 3.488 avg turns, worst 6
+10. **TRICE**: 3.493 avg turns, worst 6
 
-Best single-guess information: **RAISE** (5.881 bits), then SLATE (5.858).
+Best single-guess information: **RAISE** (5.879 bits), then SLATE (5.850).
 Notably, the entropy-optimal opener is *not* the turns-optimal opener: RAISE
 leaves a slightly lumpy distribution, which costs more expected turns than its
 extra bits are worth.
 
 ### 🔒 TOP 10 BY EXPECTED TURNS (Hard Mode)
 
-🥇 **SLATE**: 3.539 avg turns, worst 8  (best 2nd guess for its most likely bucket: CRONY)
-🥈 **LEAST**: 3.542 avg turns, worst 8  (best 2nd guess: CRONY)
-🥉 **LEANT**: 3.550 avg turns, worst 9  (best 2nd guess: CROUP)
-4. **SLANT**: 3.552 avg turns, worst 8
-5. **TRACE**: 3.553 avg turns, worst 8
-6. **STALE**: 3.556 avg turns, worst 8
-7. **CRANE**: 3.560 avg turns, worst 8
-8. **CRATE**: 3.560 avg turns, worst 8
-9. **TRICE**: 3.565 avg turns, worst 8
-10. **REACT**: 3.566 avg turns, worst 8
+🥇 **SLATE**: 3.546 avg turns, worst 8  (best 2nd guess for its most likely bucket: CRONY)
+🥈 **LEAST**: 3.547 avg turns, worst 8  (best 2nd guess: CRONY)
+🥉 **SLANT**: 3.555 avg turns, worst 8  (best 2nd guess: CRIED)
+4. **LEANT**: 3.557 avg turns, worst 9
+5. **PRATE**: 3.558 avg turns, worst 8
+6. **TRACE**: 3.560 avg turns, worst 8
+7. **STALE**: 3.562 avg turns, worst 8
+8. **CRATE**: 3.567 avg turns, worst 8
+9. **CRANE**: 3.568 avg turns, worst 8
+10. **TRICE**: 3.572 avg turns, worst 8
+
+Hard mode's worst cases are letter-swap families (…ATCH, …OUND): with SLATE,
+9 answers need more than 6 guesses — `uv run self_play.py --all -H` lists them.
 
 ### 🏆 FINAL RECOMMENDATIONS
 
-**Use SLATE in both modes.** The margins behind it (CRANE/CRATE/TRACE, all
+**Use SLATE in both modes.** The margins behind it (CRANE/SLANT/CRATE/LEAST, all
 within 0.01 turns) are inside measurement-irrelevant territory — these five
 openers are effectively interchangeable, and any of them is defensible. The old
 RAISE (normal) / CANOE (hard) recommendations ranked by the wrong metrics:
 entropy for normal mode, and a scenario heuristic for hard mode that measured
 nothing about solving.
 
-CANOE's actual hard-mode cost under the exact metric: 3.608 avg turns —
+CANOE's actual hard-mode cost under the exact metric: 3.619 avg turns —
 ranked outside the top 100. Against the NYTimes WordleBot it can still look
 strong, because their one-step scorer is weaker in hard mode than any
 exact-turns policy.
@@ -210,7 +251,7 @@ exact-turns policy.
    solutions than silent false positives.
 
 Because answers can now repeat (NYT began deliberately reusing words in 2026),
-the list only ever grows. After expanding it, re-run the analyzer (~11 min) —
+the list only ever grows. After expanding it, re-run the analyzer (`uv run analyze_starting_words.py`, ~11 min) —
 the solver detects a stale cache by word count and falls back to a labeled
 default opening otherwise.
 

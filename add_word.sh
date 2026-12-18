@@ -58,7 +58,7 @@ fi
 
 if $analyze; then
     # If the analysis fails, put both files back so nothing half-done is left.
-    if ! python3 analyze_starting_words.py; then
+    if ! uv run analyze_starting_words.py; then
         echo "error: analysis failed; restoring $list and $cache" >&2
         git checkout -- "$list" "$cache"
         exit 1
