@@ -10,6 +10,7 @@ import math
 import argparse
 import json
 import os
+import sys
 from typing import List, Tuple
 from collections import Counter
 
@@ -284,6 +285,22 @@ def display_feedback_colored(feedback: List[str]) -> str:
     return colored
 
 def main():
+    """Run the interactive loop; end cleanly when input runs out or on Ctrl-C.
+
+    EOF (piped input exhausted, Ctrl-D) exits with status 0; Ctrl-C exits
+    with 130, the shell convention for SIGINT. No traceback either way.
+    """
+    try:
+        _interactive()
+    except EOFError:
+        print()
+        sys.exit(0)
+    except KeyboardInterrupt:
+        print()
+        sys.exit(130)
+
+
+def _interactive():
     """Main interactive loop."""
     parser = argparse.ArgumentParser(description='Wordle Co-Solver')
     parser.add_argument('--hard', '-H', action='store_true',

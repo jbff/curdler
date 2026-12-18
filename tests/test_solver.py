@@ -230,3 +230,21 @@ def test_inconsistent_feedback_recovers(solver, cache_path, monkeypatch, capsys)
         instance.possible_solutions, np.arange(len(instance.words), dtype=np.intp)
     )
     assert instance.legal is None
+
+
+@pytest.mark.parametrize("exc, code", [(EOFError, 0), (KeyboardInterrupt, 130)])
+def test_input_end_or_interrupt_exits_cleanly(monkeypatch, capsys, exc, code):
+    # Piped input running out (EOF / Ctrl-D) or Ctrl-C at any prompt ends
+    # the session without a traceback: status 0 for EOF, 130 for Ctrl-C.
+    monkeypatch.setattr(sys, "argv", ["wordle_solver.py"])
+    answers = ["XXXXX"]
+
+    def fake_input(prompt=""):
+        if answers:
+            return answers.pop(0)
+        raise exc
+
+    monkeypatch.setattr("builtins.input", fake_input)
+    with pytest.raises(SystemExit) as info:
+        wordle_solver.main()
+    assert info.value.code == code
